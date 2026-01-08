@@ -21,6 +21,8 @@ along with this program. If not, see <http://www.gnu.org/licenses/>.
 
 use Gibbon\Forms\Form;
 use Gibbon\Services\Format;
+use Gibbon\Domain\User\FamilyAdultGateway;
+use Gibbon\Domain\User\FamilyChildGateway;
 use Gibbon\Tables\DataTable;
 use Gibbon\Domain\User\UserGateway;
 use Gibbon\Domain\System\SettingGateway;
@@ -48,7 +50,11 @@ if (isActionAccessible($guid, $connection2, '/modules/Finance/invoices_view.php'
 
         $page->breadcrumbs->add(__('View Invoices'));
         $page->navigator->addSchoolYearNavigation($gibbonSchoolYearID, ['search' => $search]);
-
+      
+        if ($highestAction=="View Invoices_myChildren") {
+            //Test data access field for permission
+            $result = $container->get(FamilyAdultGateway::class)->selectBy(['gibbonPersonID' => $session->get('gibbonPersonID'), 'childDataAccess' => 'Y']);
+        
         // Online payment
         $settingGateway = $container->get(SettingGateway::class);
         $studentGateway = $container->get(StudentGateway::class);
@@ -65,10 +71,31 @@ if (isActionAccessible($guid, $connection2, '/modules/Finance/invoices_view.php'
                 $gibbonPersonID = key($children);
                 $student = $children[$gibbonPersonID];
             } else {
+                // Get child list
+                $count = 0;
+                $options = array();
+                while ($row = $result->fetch()) {
+                    
+                        $resultChild = $container->get(FamilyChildGateway::class)->selectChildByFamilyID($row['gibbonFamilyID'], $session->get('gibbonSchoolYearID'));
+                        
+                    while ($rowChild = $resultChild->fetch()) {
+                        $options[$rowChild['gibbonPersonID']]=Format::name('', $rowChild['preferredName'], $rowChild['surname'], 'Student', true);
+                    }
+                }
+
+                if (count($options) == 0) {
+                    echo $page->getBlankSlate();
+                } elseif (count($options) == 1) {
+                    $_GET['search'] = key($options);
+                } else {
+                    echo '<h2>';
+                    echo 'Choose Student';
+                    echo '</h2>';
+                  
                 $form = Form::create('filter', $session->get('absoluteURL') . '/index.php', 'get');
                 $form->setClass('noIntBorder fullWidth');
                 $form->setTitle(__('Choose Student'));
-
+                  
                 $form->addHiddenValue('q', '/modules/Finance/invoices_view.php');
                 $form->addHiddenValue('address', $session->get('address'));
                 $form->addHiddenValue('gibbonSchoolYearID', $gibbonSchoolYearID);

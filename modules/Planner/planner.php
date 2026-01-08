@@ -19,9 +19,11 @@ You should have received a copy of the GNU General Public License
 along with this program. If not, see <http://www.gnu.org/licenses/>.
 */
 
-use Gibbon\Domain\System\SettingGateway;
 use Gibbon\Forms\Form;
 use Gibbon\Services\Format;
+use Gibbon\Domain\System\SettingGateway;
+use Gibbon\Domain\User\FamilyAdultGateway;
+use Gibbon\Domain\User\FamilyChildGateway;
 use Gibbon\Domain\Planner\PlannerEntryGateway;
 use Gibbon\Module\Planner\Tables\LessonTable;
 use Gibbon\Domain\Students\StudentGateway;
@@ -100,6 +102,9 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner.php') == f
             
             $page->breadcrumbs->add(__('My Children\'s Classes'));
 
+
+            //Test data access field for permission
+            $result = $container->get(FamilyAdultGateway::class)->selectBy(['gibbonPersonID' => $session->get('gibbonPersonID'), 'childDataAccess' => 'Y']);
             $studentGateway = $container->get(StudentGateway::class);
             $children = $studentGateway
                 ->selectActiveStudentsByFamilyAdult($gibbonSchoolYearID, $session->get('gibbonPersonID'))
@@ -113,6 +118,15 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner.php') == f
                 $form = Form::create('action', $session->get('absoluteURL').'/index.php', 'get');
                 $form->setTitle(__('Choose'));
                 $form->setClass('noIntBorder w-full');
+
+                        $resultChild = $container->get(FamilyChildGateway::class)->selectChildByFamilyID($row['gibbonFamilyID'], $session->get('gibbonSchoolYearID'));
+                        
+                    while ($rowChild = $resultChild->fetch()) {
+                        $options[$rowChild['gibbonPersonID']] = Format::name('', $rowChild['preferredName'], $rowChild['surname'], 'Student');
+                        $gibbonPersonIDArray[$count] = $rowChild['gibbonPersonID'];
+                        ++$count;
+                    }
+                }
 
                 $form->addHiddenValue('address', $session->get('address'));
                 $form->addHiddenValue('q', '/modules/'.$session->get('module').'/planner.php');

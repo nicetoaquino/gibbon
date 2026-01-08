@@ -23,6 +23,7 @@ use Gibbon\Forms\Form;
 use Gibbon\Services\Format;
 use Gibbon\Domain\System\SettingGateway;
 use Gibbon\Domain\User\FamilyAdultGateway;
+use Gibbon\Domain\User\FamilyChildGateway;
 use Gibbon\Domain\Planner\PlannerEntryGateway;
 use Gibbon\Module\Planner\Tables\HomeworkTable;
 use Gibbon\Domain\Students\StudentGateway;
@@ -108,6 +109,11 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner_deadlines.
             ->add(__('My Children\'s Classes'), 'planner.php')
             ->add(__('{homeworkName} + Due Dates', ['homeworkName' => __($homeworkNamePlural)]));
 
+
+        //Test data access field for permission
+        $result = $container->get(FamilyAdultGateway::class)->selectBy(['gibbonPersonID' => $session->get('gibbonPersonID'), 'childDataAccess' => 'Y']);
+
+        if ($result->rowCount() < 1) {
         // Get children for this adult
         $children = $container->get(StudentGateway::class)->selectActiveStudentsByFamilyAdult($session->get('gibbonSchoolYearID'), $session->get('gibbonPersonID'))->fetchGroupedUnique();
 
@@ -116,6 +122,19 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner_deadlines.
         } elseif (count($children) == 1) {
             $gibbonPersonID = key($children);
         } else {
+
+            //Get child list
+            $count = 0;
+            $options = array();
+            while ($row = $result->fetch()) {
+
+                $resultChild = $container->get(FamilyChildGateway::class)->selectChildByFamilyID($row['gibbonFamilyID'], $session->get('gibbonSchoolYearID'));
+
+                while ($rowChild = $resultChild->fetch()) {
+                    $options[$rowChild['gibbonPersonID']] = Format::name('', $rowChild['preferredName'], $rowChild['surname'], 'Student');
+                    $gibbonPersonIDArray[$count] = $rowChild['gibbonPersonID'];
+                    ++$count;
+                }
             $form = Form::create('action', $session->get('absoluteURL').'/index.php', 'get');
             $form->setTitle(__('Choose'));
             $form->setClass('noIntBorder w-full');
@@ -127,7 +146,7 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner_deadlines.
                 $form->addHiddenValue('viewBy', 'class');
             }
             else {
-                $form->addHiddenValue('viewBy', 'date');
+              $form->addHiddenValue('viewBy', 'date');
             }
 
             $row = $form->addRow();
@@ -149,6 +168,17 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner_deadlines.
         if (!empty($gibbonPersonID) && !empty($children[$gibbonPersonID])) {
             //Confirm access to this student
 
+
+            if ($gibbonPersonID != '' and $count > 0) {
+                //Confirm access to this student
+                
+                    $resultChild = $container->get(FamilyChildGateway::class)->selectChildByFamilyAdultID($gibbonPersonID, $session->get('gibbonPersonID'));
+
+                if ($resultChild->rowCount() < 1) {
+                    $page->addError(__('The selected record does not exist, or you do not have access to it.'));
+                } else {
+                    $rowChild = $resultChild->fetch();
+                  
                 $dataChild = array('gibbonPersonID' => $gibbonPersonID, 'gibbonPersonID2' => $session->get('gibbonPersonID'));
                 $sqlChild = "SELECT * FROM gibbonFamilyChild JOIN gibbonFamily ON (gibbonFamilyChild.gibbonFamilyID=gibbonFamily.gibbonFamilyID) JOIN gibbonFamilyAdult ON (gibbonFamilyAdult.gibbonFamilyID=gibbonFamily.gibbonFamilyID) JOIN gibbonPerson ON (gibbonFamilyChild.gibbonPersonID=gibbonPerson.gibbonPersonID) WHERE gibbonPerson.status='Full' AND (dateStart IS NULL OR dateStart<='".date('Y-m-d')."') AND (dateEnd IS NULL  OR dateEnd>='".date('Y-m-d')."') AND gibbonFamilyChild.gibbonPersonID=:gibbonPersonID AND gibbonFamilyAdult.gibbonPersonID=:gibbonPersonID2 AND childDataAccess='Y'";
                 $resultChild = $connection2->prepare($sqlChild);
@@ -157,9 +187,7 @@ if (isActionAccessible($guid, $connection2, '/modules/Planner/planner_deadlines.
                 $page->addError(__('The selected record does not exist, or you do not have access to it.'));
             } else {
                 $rowChild = $resultChild->fetch();
-
-
-
+              
                 $proceed = true;
                 if ($viewBy == 'class') {
                     if ($gibbonCourseClassID == '') {
